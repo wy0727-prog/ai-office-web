@@ -378,6 +378,7 @@ function boot() {
       if (item && item.id && !item.meeting_id) state.office.set(item.id, item);
     });
     (replyData.items || []).forEach((item) => {
+      if (!item || !item.id || item.meeting_id) return; // 회의 턴은 채팅방에서만
       state.office.set(item.id, item);
       if (!item.acked) toAck.push(item.id);
     });
