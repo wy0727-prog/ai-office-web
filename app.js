@@ -6,6 +6,7 @@
  *  · 세션 토큰은 sessionStorage 에만 저장, 401 이면 로그아웃 화면
  *  · 탭 1 비서실 지시: 대상 선택 → 1회 질문 · 25초 폴링 · 화면에 뜨면 즉시 ack
  *  · 탭 2 에이전트 채팅방: 28초마다 feed 동기화 · 말풍선 · 정리/되돌리기
+ *  · ✨ 제미나이는 서버가 직접 답하므로(즉시 응답) 송신 직후 몇 초만 더 확인
  * ──────────────────────────────────────────────────────────────── */
 
 const CONFIG = (typeof window !== 'undefined' && window.AI_OFFICE_CONFIG) || {};
@@ -15,15 +16,29 @@ const KEYS = {
   mode: 'ai_office_chat_mode',
   turns: 'ai_office_chat_turns',
   tab: 'ai_office_tab',
+  target: 'ai_office_target',
+  chatTarget: 'ai_office_chat_target',
+  members: 'ai_office_meeting_members',
 };
 
 const POLL_OFFICE_MS = 25_000;
 const POLL_ROOM_MS = 28_000;
 
+/* 제미나이는 서버가 바로 답하므로 송신 직후 이 시점들에 한 번 더 확인한다. */
+const QUICK_REFRESH_MS = [1_500, 4_000, 9_000];
+
 const AGENTS = {
   me: { name: '나', emoji: '🙋' },
-  muse: { name: '메타 뮤즈', emoji: '🎨' },
+  gemini: { name: '제미나이', emoji: '✨' },
   pickle: { name: '피클 AI', emoji: '🥒' },
+  muse: { name: '메타 뮤즈', emoji: '🎨' },
+};
+
+const TARGETS = ['pickle', 'gemini', 'muse'];
+const MEMBERS = {
+  pickle_gemini: { label: '피클 + 제미나이', who: '피클 · 제미나이' },
+  all: { label: '전체 3인', who: '제미나이 · 피클 · 뮤즈' },
+  muse_pickle: { label: '피클 + 뮤즈', who: '뮤즈 · 피클' },
 };
 
 const LOGIN_MESSAGES = {
@@ -51,11 +66,12 @@ function parseMeeting(message) {
 
 /** source → 말하는 사람 키 */
 function agentForKey(source) {
+  if (source === 'gemini') return 'gemini';
   return source === 'pickle' ? 'pickle' : 'muse';
 }
 
 function agentLabel(source) {
-  return source === 'pickle' ? '피클AI' : '메타 뮤즈';
+  return (AGENTS[agentForKey(source)] || AGENTS.muse).name;
 }
 
 /** 릴레이 항목 배열 → 화면에 그릴 대화 블록 배열 */
@@ -113,7 +129,7 @@ function formatTime(iso) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { parseMeeting, buildMessages, formatTime, agentLabel };
+  module.exports = { parseMeeting, buildMessages, formatTime, agentLabel, agentForKey };
 }
 
 /* ══════════════════════════════════════════════════════════════
@@ -124,7 +140,9 @@ function boot() {
   const state = {
     session: null,
     tab: 'office',
-    officeTarget: 'muse',
+    officeTarget: 'gemini',
+    chatTarget: 'gemini',
+    meetingMembers: 'pickle_gemini',
     chatMode: 'single',
     chatTurns: 4,
     office: new Map(),
@@ -132,6 +150,7 @@ function boot() {
     collapsed: false,
     stickToBottom: true,
     pollTimer: null,
+    quickTimers: [],
     busy: false,
   };
 
@@ -140,7 +159,8 @@ function boot() {
    'tab-btn-office', 'tab-btn-room', 'tab-office', 'tab-room', 'target-pills',
    'office-input', 'office-send', 'office-poll', 'office-list', 'office-empty',
    'chat-sync', 'chat-list', 'chat-empty', 'chat-collapse', 'chat-restore',
-   'mode-pills', 'turns-pills', 'chat-input', 'chat-send', 'toast'].forEach((id) => {
+   'mode-pills', 'turns-pills', 'turns-row', 'members-pills', 'members-row',
+   'chat-target-pills', 'chat-target-row', 'chat-input', 'chat-send', 'toast'].forEach((id) => {
     dom[id] = document.getElementById(id);
   });
 
@@ -186,6 +206,7 @@ function boot() {
       clearTimeout(state.pollTimer);
       state.pollTimer = null;
     }
+    clearQuickRefresh();
     state.office.clear();
     state.feed = [];
     dom['app-screen'].hidden = true;
@@ -347,6 +368,25 @@ function boot() {
     toast(error.message, 'error');
   }
 
+  /* ── 제미나이 즉시 응답 확인 ───────────────────────── */
+  function clearQuickRefresh() {
+    state.quickTimers.forEach((timer) => clearTimeout(timer));
+    state.quickTimers = [];
+  }
+
+  function scheduleQuickRefresh() {
+    clearQuickRefresh();
+    QUICK_REFRESH_MS.forEach((delay) => {
+      state.quickTimers.push(
+        setTimeout(() => {
+          if (!state.session) return;
+          const load = state.tab === 'office' ? loadOfficeReplies : loadFeed;
+          load().catch(() => {});
+        }, delay)
+      );
+    });
+  }
+
   /* ── 폴링 ─────────────────────────────────────────────── */
   function schedulePoll() {
     if (state.pollTimer) clearTimeout(state.pollTimer);
@@ -436,6 +476,7 @@ function boot() {
       dom['office-input'].value = '';
       renderOffice();
       schedulePoll();
+      if (data.auto_answered || state.officeTarget === 'gemini') scheduleQuickRefresh();
     } catch (error) {
       handleError(error);
     } finally {
@@ -494,7 +535,7 @@ function boot() {
       return row;
     }
 
-    const who = message.who === 'pickle' ? 'pickle' : 'muse';
+    const who = agentForKey(message.who);
     const row = el('div', `msg ${who}`);
     row.appendChild(el('span', `avatar avatar-${who}`, AGENTS[who].emoji));
     const wrap = el('div', 'bubble-wrap');
@@ -505,11 +546,21 @@ function boot() {
     return row;
   }
 
+  function applyModeRows() {
+    const meeting = state.chatMode === 'meeting';
+    dom['turns-row'].hidden = !meeting;
+    dom['members-row'].hidden = !meeting;
+    dom['chat-target-row'].hidden = meeting;
+  }
+
   function updateChatPlaceholder() {
-    dom['chat-input'].placeholder =
-      state.chatMode === 'meeting'
-        ? `${state.chatTurns}턴 자동 회의 주제를 입력하세요`
-        : '1회 질문을 입력하세요';
+    if (state.chatMode === 'meeting') {
+      const members = MEMBERS[state.meetingMembers] || MEMBERS.pickle_gemini;
+      dom['chat-input'].placeholder = `${members.who} ${state.chatTurns}턴 자동 회의 주제를 입력하세요`;
+    } else {
+      const who = (AGENTS[state.chatTarget] || AGENTS.gemini).name;
+      dom['chat-input'].placeholder = `${who}에게 1회 질문을 입력하세요`;
+    }
   }
 
   async function sendChat() {
@@ -518,19 +569,21 @@ function boot() {
     state.busy = true;
     dom['chat-send'].disabled = true;
     try {
-      await api('/api/muse-chat/send', {
-        method: 'POST',
-        body: {
-          message: text,
-          meeting_turns: state.chatMode === 'meeting' ? state.chatTurns : 1,
-          target: 'muse',
-        },
-      });
+      const meeting = state.chatMode === 'meeting';
+      const body = {
+        message: text,
+        meeting_turns: meeting ? state.chatTurns : 1,
+      };
+      if (meeting) body.meeting_mode = state.meetingMembers;
+      else body.target = state.chatTarget;
+
+      const data = await api('/api/muse-chat/send', { method: 'POST', body });
       dom['chat-input'].value = '';
       state.stickToBottom = true;
       state.collapsed = false;
       await loadFeed();
       schedulePoll();
+      if (data.auto_answered || meeting) scheduleQuickRefresh();
     } catch (error) {
       handleError(error);
     } finally {
@@ -557,6 +610,33 @@ function boot() {
       if (!button) return;
       state.officeTarget = button.dataset.target;
       setActivePill(dom['target-pills'], button);
+      try {
+        sessionStorage.setItem(KEYS.target, state.officeTarget);
+      } catch (error) { /* noop */ }
+    });
+
+    dom['chat-target-pills'].addEventListener('click', (event) => {
+      const button = event.target.closest('.pill[data-target]');
+      if (!button) return;
+      state.chatTarget = button.dataset.target;
+      setActivePill(dom['chat-target-pills'], button);
+      try {
+        sessionStorage.setItem(KEYS.chatTarget, state.chatTarget);
+      } catch (error) { /* noop */ }
+      updateChatPlaceholder();
+    });
+
+    dom['members-pills'].addEventListener('click', (event) => {
+      const button = event.target.closest('.pill[data-members]');
+      if (!button) return;
+      state.meetingMembers = MEMBERS[button.dataset.members]
+        ? button.dataset.members
+        : 'pickle_gemini';
+      setActivePill(dom['members-pills'], button);
+      try {
+        sessionStorage.setItem(KEYS.members, state.meetingMembers);
+      } catch (error) { /* noop */ }
+      updateChatPlaceholder();
     });
 
     dom['office-send'].addEventListener('click', sendOffice);
@@ -569,7 +649,7 @@ function boot() {
       if (!button) return;
       state.chatMode = button.dataset.mode;
       setActivePill(dom['mode-pills'], button);
-      dom['turns-pills'].hidden = state.chatMode !== 'meeting';
+      applyModeRows();
       try {
         sessionStorage.setItem(KEYS.mode, state.chatMode);
       } catch (error) { /* noop */ }
@@ -634,15 +714,32 @@ function boot() {
       if (mode === 'meeting' || mode === 'single') state.chatMode = mode;
       const turns = Number(sessionStorage.getItem(KEYS.turns));
       if ([4, 6, 8].includes(turns)) state.chatTurns = turns;
+      const officeTarget = sessionStorage.getItem(KEYS.target);
+      if (TARGETS.includes(officeTarget)) state.officeTarget = officeTarget;
+      const chatTarget = sessionStorage.getItem(KEYS.chatTarget);
+      if (TARGETS.includes(chatTarget)) state.chatTarget = chatTarget;
+      const members = sessionStorage.getItem(KEYS.members);
+      if (MEMBERS[members]) state.meetingMembers = members;
     } catch (error) { /* noop */ }
 
-    if (state.chatMode === 'meeting') {
-      dom['turns-pills'].hidden = false;
-      const active = dom['turns-pills'].querySelector(`.pill[data-turns="${state.chatTurns}"]`);
-      if (active) setActivePill(dom['turns-pills'], active);
-      const modeButton = dom['mode-pills'].querySelector('.pill[data-mode="meeting"]');
-      if (modeButton) setActivePill(dom['mode-pills'], modeButton);
-    }
+    const turnsActive = dom['turns-pills'].querySelector(`.pill[data-turns="${state.chatTurns}"]`);
+    if (turnsActive) setActivePill(dom['turns-pills'], turnsActive);
+    const modeButton = dom['mode-pills'].querySelector(`.pill[data-mode="${state.chatMode}"]`);
+    if (modeButton) setActivePill(dom['mode-pills'], modeButton);
+    const officeTargetButton = dom['target-pills'].querySelector(
+      `.pill[data-target="${state.officeTarget}"]`
+    );
+    if (officeTargetButton) setActivePill(dom['target-pills'], officeTargetButton);
+    const chatTargetButton = dom['chat-target-pills'].querySelector(
+      `.pill[data-target="${state.chatTarget}"]`
+    );
+    if (chatTargetButton) setActivePill(dom['chat-target-pills'], chatTargetButton);
+    const membersButton = dom['members-pills'].querySelector(
+      `.pill[data-members="${state.meetingMembers}"]`
+    );
+    if (membersButton) setActivePill(dom['members-pills'], membersButton);
+
+    applyModeRows();
     updateChatPlaceholder();
   }
 

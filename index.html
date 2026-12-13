@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="light" />
-  <title>AI 비서실 · 피클 AI + 메타 뮤즈</title>
+  <title>AI 비서실 · 피클 AI · 제미나이 · 메타 뮤즈</title>
   <link rel="stylesheet" href="styles.css" />
   <script src="config.js"></script>
   <script src="app.js" defer></script>
@@ -16,7 +16,7 @@
     <div class="login-card">
       <div class="brand" aria-hidden="true">🏢</div>
       <h1 class="login-title">AI 비서실</h1>
-      <p class="login-sub">피클 AI · 메타 뮤즈가 함께 답하는 대화방</p>
+      <p class="login-sub">피클 AI · ✨ 제미나이 · 메타 뮤즈가 함께 답하는 대화방</p>
       <div id="google-button" class="google-button"></div>
       <p id="login-hint" class="hint" hidden></p>
       <p class="login-foot">허용된 Google 계정으로만 들어올 수 있어요.</p>
@@ -44,8 +44,9 @@
         <div class="field">
           <span class="field-label">대상</span>
           <div class="pills" id="target-pills" role="group" aria-label="지시 대상">
-            <button class="pill is-active" data-target="muse" type="button">메타 뮤즈</button>
             <button class="pill" data-target="pickle" type="button">피클 AI</button>
+            <button class="pill is-active" data-target="gemini" type="button">✨ 제미나이</button>
+            <button class="pill" data-target="muse" type="button">메타 뮤즈</button>
           </div>
         </div>
         <textarea id="office-input" rows="3" maxlength="4000" placeholder="한 번만 물어볼 지시를 입력하세요"></textarea>
@@ -81,10 +82,29 @@
             <button class="pill is-active" data-mode="single" type="button">💬 1회 질문</button>
             <button class="pill" data-mode="meeting" type="button">🤝 자동 회의</button>
           </div>
-          <div class="pills turns-pills" id="turns-pills" role="group" aria-label="회의 턴 수" hidden>
-            <button class="pill is-active" data-turns="4" type="button">4턴</button>
-            <button class="pill" data-turns="6" type="button">6턴</button>
-            <button class="pill" data-turns="8" type="button">8턴</button>
+          <div class="pill-row" id="chat-target-row">
+            <span class="field-label">대상</span>
+            <div class="pills" id="chat-target-pills" role="group" aria-label="질문 대상">
+              <button class="pill" data-target="pickle" type="button">피클 AI</button>
+              <button class="pill is-active" data-target="gemini" type="button">✨ 제미나이</button>
+              <button class="pill" data-target="muse" type="button">메타 뮤즈</button>
+            </div>
+          </div>
+          <div class="pill-row" id="members-row" hidden>
+            <span class="field-label">참여</span>
+            <div class="pills" id="members-pills" role="group" aria-label="회의 참여 구성">
+              <button class="pill is-active" data-members="pickle_gemini" type="button">피클 + 제미나이</button>
+              <button class="pill" data-members="all" type="button">전체 3인</button>
+              <button class="pill" data-members="muse_pickle" type="button">피클 + 뮤즈</button>
+            </div>
+          </div>
+          <div class="pill-row" id="turns-row" hidden>
+            <span class="field-label">턴수</span>
+            <div class="pills turns-pills" id="turns-pills" role="group" aria-label="회의 턴 수">
+              <button class="pill is-active" data-turns="4" type="button">4턴</button>
+              <button class="pill" data-turns="6" type="button">6턴</button>
+              <button class="pill" data-turns="8" type="button">8턴</button>
+            </div>
           </div>
         </div>
         <div class="input-row">

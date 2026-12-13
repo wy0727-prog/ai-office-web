@@ -2,6 +2,8 @@
   --yellow: #fee500;
   --lavender: #ede9fe;
   --mint: #d1fae5;
+  --sky: #e0edff;
+  --sky-ink: #1d4ed8;
   --ink: #191919;
   --muted: #6b7280;
   --line: #eceef1;
@@ -323,6 +325,11 @@ textarea:focus {
   color: #065f46;
 }
 
+.tag-gemini {
+  background: var(--sky);
+  color: var(--sky-ink);
+}
+
 .office-message {
   margin: 0 0 4px;
   font-size: 13.5px;
@@ -343,6 +350,10 @@ textarea:focus {
 
 .answer-pickle {
   background: var(--mint);
+}
+
+.answer-gemini {
+  background: var(--sky);
 }
 
 .office-answer-name {
@@ -451,6 +462,10 @@ textarea:focus {
   background: var(--mint);
 }
 
+.avatar-gemini {
+  background: var(--sky);
+}
+
 .avatar-me {
   background: var(--yellow);
 }
@@ -498,6 +513,11 @@ textarea:focus {
   border-bottom-left-radius: 6px;
 }
 
+.bubble-gemini {
+  background: var(--sky);
+  border-bottom-left-radius: 6px;
+}
+
 .time-right {
   padding-right: 2px;
 }
@@ -539,6 +559,16 @@ textarea:focus {
   flex-direction: column;
   gap: 6px;
   margin-bottom: 8px;
+}
+
+.pill-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pill-row .field-label {
+  flex: 0 0 auto;
 }
 
 .turns-pills .pill {
