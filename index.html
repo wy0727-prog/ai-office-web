@@ -35,7 +35,7 @@
 
     <nav class="tabs" role="tablist" aria-label="비서실 화면">
       <button class="tab is-active" id="tab-btn-office" data-tab="office" role="tab" aria-selected="true" type="button">비서실 지시</button>
-      <button class="tab" id="tab-btn-room" data-tab="room" role="tab" aria-selected="false" type="button">에이전트 채팅방</button>
+      <button class="tab" id="tab-btn-room" data-tab="room" role="tab" aria-selected="false" type="button">결론·결정 보드</button>
     </nav>
 
     <!-- 탭 1 · 비서실 지시 -->
@@ -63,18 +63,22 @@
       </section>
     </main>
 
-    <!-- 탭 2 · 에이전트 채팅방 -->
+    <!-- 탭 2 · 결론·결정 보드 -->
     <main id="tab-room" class="panel chat-panel" role="tabpanel" aria-labelledby="tab-btn-room" hidden>
       <div class="chat-toolbar">
+        <span class="board-title">📋 결론·결정 보드</span>
         <span id="chat-sync" class="poll-hint">28초마다 동기화</span>
-        <div class="chat-tools">
-          <button id="chat-collapse" class="ghost-btn" type="button">정리</button>
-          <button id="chat-restore" class="ghost-btn" type="button" hidden>되돌리기</button>
-        </div>
       </div>
 
-      <div id="chat-list" class="chat-list" aria-live="polite"></div>
-      <p id="chat-empty" class="empty chat-empty">아직 대화가 없어요. 아래에 첫 지시를 남겨 보세요.</p>
+      <div class="cat-tabs" id="cat-tabs" role="tablist" aria-label="회의 카테고리">
+        <button class="cat-tab is-active" data-cat="all" role="tab" aria-selected="true" type="button">📋 전체</button>
+        <button class="cat-tab" data-cat="sales" role="tab" aria-selected="false" type="button">🎯 신규매출</button>
+        <button class="cat-tab" data-cat="agency" role="tab" aria-selected="false" type="button">🤝 대행사</button>
+        <button class="cat-tab" data-cat="crm" role="tab" aria-selected="false" type="button">🛠 CRM</button>
+      </div>
+
+      <div id="chat-list" class="chat-list board-list" aria-live="polite"></div>
+      <p id="chat-empty" class="empty chat-empty">아직 회의가 없어요. 아래에 첫 회의를 만들어 보세요.</p>
 
       <div class="chat-composer">
         <div class="mode-row">
@@ -104,6 +108,19 @@
               <button class="pill is-active" data-turns="4" type="button">4턴</button>
               <button class="pill" data-turns="6" type="button">6턴</button>
               <button class="pill" data-turns="8" type="button">8턴</button>
+              <button class="pill" data-turns="10" type="button">10턴</button>
+              <button class="pill" data-turns="20" type="button">20턴</button>
+              <button class="pill pill-unlimited" data-turns="0" type="button">∞ 무제한</button>
+            </div>
+          </div>
+          <div class="pill-row" id="interval-row" hidden>
+            <span class="field-label">간격</span>
+            <div class="pills interval-pills" id="interval-pills" role="group" aria-label="턴 진행 간격">
+              <button class="pill is-active" data-interval="0" type="button">⚡ 즉각</button>
+              <button class="pill" data-interval="60" type="button">1분</button>
+              <button class="pill" data-interval="180" type="button">3분</button>
+              <button class="pill" data-interval="300" type="button">5분</button>
+              <button class="pill" data-interval="600" type="button">10분</button>
             </div>
           </div>
         </div>
