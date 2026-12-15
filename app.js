@@ -24,6 +24,7 @@ const KEYS = {
   members: 'ai_office_meeting_members',
   category: 'ai_office_board_category',
   singles: 'ai_office_singles_open',
+  composer: 'ai_office_composer_open',
 };
 
 const POLL_OFFICE_MS = 25_000;
@@ -358,6 +359,7 @@ function boot() {
     category: 'all',
     expanded: new Set(),
     singlesOpen: false,
+    composerOpen: true,
     office: new Map(),
     feed: [],
     stickToBottom: true,
@@ -373,7 +375,8 @@ function boot() {
    'tab-btn-office', 'tab-btn-room', 'tab-office', 'tab-room', 'target-pills',
    'office-input', 'office-send', 'office-poll', 'office-list', 'office-empty',
    'chat-sync', 'chat-list', 'chat-empty', 'cat-tabs',
-   'mode-pills', 'turns-pills', 'turns-row', 'interval-pills', 'interval-row',
+   'mode-pills', 'composer-top', 'composer-hide', 'composer-summary', 'composer-settings',
+   'turns-pills', 'turns-row', 'interval-pills', 'interval-row',
    'members-pills', 'members-row',
    'chat-target-pills', 'chat-target-row', 'chat-input', 'chat-send', 'toast'].forEach((id) => {
     dom[id] = document.getElementById(id);
@@ -966,6 +969,35 @@ function boot() {
     dom['chat-target-row'].hidden = meeting;
   }
 
+  /* 작성 폼 접기 — 보드가 화면을 더 쓰게 한다. 접힌 채로는 현재 선택만 한 줄로 보인다. */
+  function applyComposerState() {
+    const open = state.composerOpen;
+    dom['composer-settings'].hidden = !open;
+    dom['composer-hide'].hidden = !open;
+    dom['composer-summary'].hidden = open;
+    dom['composer-hide'].setAttribute('aria-expanded', String(open));
+    if (!open) {
+      const meeting = state.chatMode === 'meeting';
+      const who = (AGENTS[state.chatTarget] || AGENTS.gemini).name;
+      const members = MEMBERS[state.meetingMembers] || MEMBERS.pickle_gemini;
+      dom['composer-summary'].textContent = meeting
+        ? `⚙️ 🤝 ${members.label} · ${turnsChoiceLabel(state.chatTurns)} · ${intervalLabel(
+            state.chatInterval
+          )} — 설정 열기`
+        : `⚙️ 💬 ${who}에게 1회 질문 — 설정 열기`;
+    } else {
+      dom['composer-summary'].textContent = '';
+    }
+  }
+
+  function setComposerOpen(open) {
+    state.composerOpen = Boolean(open);
+    try {
+      sessionStorage.setItem(KEYS.composer, state.composerOpen ? '1' : '0');
+    } catch (error) { /* noop */ }
+    applyComposerState();
+  }
+
   function updateChatPlaceholder() {
     if (state.chatMode === 'meeting') {
       const members = MEMBERS[state.meetingMembers] || MEMBERS.pickle_gemini;
@@ -976,6 +1008,7 @@ function boot() {
       const who = (AGENTS[state.chatTarget] || AGENTS.gemini).name;
       dom['chat-input'].placeholder = `${who}에게 1회 질문을 입력하세요`;
     }
+    applyComposerState();
   }
 
   async function sendChat() {
@@ -1070,6 +1103,9 @@ function boot() {
     dom['office-input'].addEventListener('keydown', (event) => {
       if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') sendOffice();
     });
+
+    dom['composer-hide'].addEventListener('click', () => setComposerOpen(false));
+    dom['composer-summary'].addEventListener('click', () => setComposerOpen(true));
 
     dom['mode-pills'].addEventListener('click', (event) => {
       const button = event.target.closest('.pill[data-mode]');
@@ -1176,6 +1212,7 @@ function boot() {
       const category = sessionStorage.getItem(KEYS.category);
       if (CATEGORY_TABS.includes(category)) state.category = category;
       state.singlesOpen = sessionStorage.getItem(KEYS.singles) === '1';
+      state.composerOpen = sessionStorage.getItem(KEYS.composer) !== '0';
       const officeTarget = sessionStorage.getItem(KEYS.target);
       if (TARGETS.includes(officeTarget)) state.officeTarget = officeTarget;
       const chatTarget = sessionStorage.getItem(KEYS.chatTarget);
@@ -1207,8 +1244,7 @@ function boot() {
 
     applyModeRows();
     updateChatPlaceholder();
-    renderCategoryTabs([]);
-  }
+    renderCategoryTabs([]);  }
 
   /* ── 시작 ─────────────────────────────────────────────── */
   restorePreferences();

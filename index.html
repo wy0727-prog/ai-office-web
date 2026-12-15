@@ -81,7 +81,15 @@
       <p id="chat-empty" class="empty chat-empty">아직 회의가 없어요. 아래에 첫 회의를 만들어 보세요.</p>
 
       <div class="chat-composer">
-        <div class="mode-row">
+        <button id="composer-summary" class="composer-summary" type="button" hidden></button>
+        <div class="composer-top">
+          <div class="pills" id="mode-pills" role="group" aria-label="질문 방식">
+            <button class="pill is-active" data-mode="single" type="button">💬 1회 질문</button>
+            <button class="pill" data-mode="meeting" type="button">🤝 자동 회의</button>
+          </div>
+          <button id="composer-hide" class="ghost-btn composer-hide" type="button">접기 ▾</button>
+        </div>
+        <div class="mode-row" id="composer-settings">
           <div class="pills" id="mode-pills" role="group" aria-label="질문 방식">
             <button class="pill is-active" data-mode="single" type="button">💬 1회 질문</button>
             <button class="pill" data-mode="meeting" type="button">🤝 자동 회의</button>
