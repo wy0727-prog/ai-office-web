@@ -90,10 +90,6 @@
           <button id="composer-hide" class="ghost-btn composer-hide" type="button">접기 ▾</button>
         </div>
         <div class="mode-row" id="composer-settings">
-          <div class="pills" id="mode-pills" role="group" aria-label="질문 방식">
-            <button class="pill is-active" data-mode="single" type="button">💬 1회 질문</button>
-            <button class="pill" data-mode="meeting" type="button">🤝 자동 회의</button>
-          </div>
           <div class="pill-row" id="chat-target-row">
             <span class="field-label">대상</span>
             <div class="pills" id="chat-target-pills" role="group" aria-label="질문 대상">
@@ -105,7 +101,8 @@
           <div class="pill-row" id="members-row" hidden>
             <span class="field-label">참여</span>
             <div class="pills" id="members-pills" role="group" aria-label="회의 참여 구성">
-              <button class="pill is-active" data-members="pickle_gemini" type="button">피클 + 제미나이</button>
+              <button class="pill is-active" data-members="gemini_muse" type="button">✨🎨 제미나이↔뮤즈 (실시간)<span class="pill-badge">추천</span></button>
+              <button class="pill" data-members="pickle_gemini" type="button">피클 + 제미나이</button>
               <button class="pill" data-members="all" type="button">전체 3인</button>
               <button class="pill" data-members="muse_pickle" type="button">피클 + 뮤즈</button>
             </div>

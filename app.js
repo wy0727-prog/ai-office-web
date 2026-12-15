@@ -7,7 +7,9 @@
  *  · 탭 1 비서실 지시: 대상 선택 → 1회 질문 · 25초 폴링 · 화면에 뜨면 즉시 ack
  *  · 탭 2 결론·결정 보드: 회의별 요약 카드 · 카테고리 탭 · 원문 접기
  *      - 4/6/8/10/20턴 또는 ∞ 무제한, ⚡즉각/1·3·5·10분 간격
+ *      - 참여 구성: ✨🎨 제미나이↔뮤즈(실시간 핑퐁, 기본·추천) · 피클+제미나이 · 전체 3인 · 피클+뮤즈
  *      - 진행 중인 회의는 카드에서 🛑 회의 종료
+ *      - 📣 팀장(피클) 중간 피드백(`injected`)은 카드 요약과 대화 원문에 따로 보여 준다
  *  · ✨ 제미나이는 서버가 직접 답하므로(즉시 응답) 송신 직후 몇 초만 더 확인
  * ──────────────────────────────────────────────────────────────── */
 
@@ -43,10 +45,14 @@ const AGENTS = {
 
 const TARGETS = ['pickle', 'gemini', 'muse'];
 const MEMBERS = {
+  // 실시간 핑퐁: 피클 차례 없이 제미나이 ↔ 뮤즈만. 피클은 중간 피드백만 넣는다.
+  gemini_muse: { label: '✨🎨 제미나이↔뮤즈 (실시간)', who: '제미나이 · 뮤즈' },
   pickle_gemini: { label: '피클 + 제미나이', who: '피클 · 제미나이' },
   all: { label: '전체 3인', who: '제미나이 · 피클 · 뮤즈' },
   muse_pickle: { label: '피클 + 뮤즈', who: '뮤즈 · 피클' },
 };
+/* 회의 참여 구성 기본값 — 실시간 핑퐁을 추천한다. */
+const DEFAULT_MEMBERS = 'gemini_muse';
 
 /* 회의 턴 수 선택지 — 0 은 무제한(∞). */
 const TURN_CHOICES = [4, 6, 8, 10, 20, 0];
@@ -180,6 +186,19 @@ function buildMessages(items) {
     const cancelled = item.status === 'stopped';
     const pending = item.status === 'pending';
 
+    // 팀장(피클) 중간 피드백 — 턴을 차지하지 않는 별도 말풍선으로.
+    if (item.injected) {
+      out.push({
+        kind: 'feedback',
+        id: `${item.id}:feedback`,
+        who: 'pickle',
+        text: item.reply || item.message || '',
+        at: item.replied_at || item.created_at,
+        turn: Number(item.turn_index) || 0,
+      });
+      return;
+    }
+
     if (inMeeting) {
       const text = cancelled
         ? `🛑 회의 ${turn}/${maxTurnsLabel(max)} · ${agentLabel(item.source)} 몫이 종료로 취소됐어요`
@@ -219,7 +238,11 @@ function buildMessages(items) {
   return out;
 }
 
-/** 회의별로 묶어 결론·결정 보드 카드 데이터를 만든다(최근 활동 순). */
+/** 회의별로 묶어 결론·결정 보드 카드 데이터를 만든다(최근 활동 순).
+ *
+ * `injected`(팀장 피드백) 항목은 회의 턴이 아니므로 turn/turnCount/결론/발언자
+ * 계산에서 빼고, 따로 `feedback` 목록으로 넘겨 카드에 📣 줄로 보여 준다.
+ */
 function groupMeetings(items) {
   const groups = new Map();
   (Array.isArray(items) ? items : []).forEach((item) => {
@@ -235,20 +258,30 @@ function groupMeetings(items) {
       return delta !== 0 ? delta : String(a.created_at).localeCompare(String(b.created_at));
     });
     const first = turns[0];
-    const last = turns[turns.length - 1];
+    const realTurns = turns.filter((entry) => !entry.injected);
+    const feedback = turns.filter(
+      (entry) => entry.injected && String(entry.reply || '').trim()
+    );
+    const last = realTurns[realTurns.length - 1] || turns[turns.length - 1];
     const parsedLast = parseMeeting(last.message);
     const max = itemMaxTurns(last, parseMeeting(first.message));
     const turn = Math.max(
       parsedLast.turn || 0,
-      ...turns.map((entry) => Number(entry.turn_index) || 0)
+      ...realTurns.map((entry) => Number(entry.turn_index) || 0)
     );
     const stopped = turns.some((entry) => entry.status === 'stopped' || entry.meeting_stopped);
     const pending = last.status === 'pending';
     const awaiting = Boolean(last.awaiting_next_turn);
     const active = !stopped && (pending || awaiting);
+    const lastAt = turns.reduce((acc, entry) => {
+      const at = entry.replied_at || entry.created_at || '';
+      return at > acc ? at : acc;
+    }, '');
     const topic =
       clip(last.topic || first.topic || parsedLast.body.split('\n')[0] || '회의', 90) || '회의';
-    const done = turns.filter((entry) => entry.status === 'done' && String(entry.reply || '').trim());
+    const done = realTurns.filter(
+      (entry) => entry.status === 'done' && String(entry.reply || '').trim()
+    );
 
     const conclusionItem =
       [...done].reverse().find((entry) => /결론|END|정리하면|요약하면|결정|추천/.test(entry.reply)) ||
@@ -274,7 +307,7 @@ function groupMeetings(items) {
       category: categoriseTopic(topic),
       mode: last.meeting_mode || first.meeting_mode || 'muse_pickle',
       turns,
-      turnCount: turns.length,
+      turnCount: realTurns.length,
       turn,
       max,
       maxLabel: maxTurnsLabel(max),
@@ -286,10 +319,16 @@ function groupMeetings(items) {
       active,
       awaiting,
       dueAt: Number.isFinite(due) ? due : null,
-      lastAt: last.replied_at || last.created_at,
+      lastAt,
       conclusion: conclusionItem ? clip(conclusionItem.reply, 200) : '',
       conclusionTurn: conclusionItem ? Number(conclusionItem.turn_index) || 1 : 0,
       voices,
+      feedback: feedback.map((entry) => ({
+        text: clip(entry.reply, 200),
+        turn: Number(entry.turn_index) || 0,
+        at: entry.replied_at || entry.created_at,
+      })),
+      feedbackCount: feedback.length,
     });
   });
 
@@ -352,7 +391,7 @@ function boot() {
     tab: 'office',
     officeTarget: 'gemini',
     chatTarget: 'gemini',
-    meetingMembers: 'pickle_gemini',
+    meetingMembers: DEFAULT_MEMBERS,
     chatMode: 'single',
     chatTurns: 4,
     chatInterval: 0,
@@ -799,7 +838,9 @@ function boot() {
     parts.push(`회의 ${meeting.turn}/${meeting.maxLabel}`);
     if (meeting.unlimited) parts.push('무제한');
     else if (meeting.remaining > 0) parts.push(`${meeting.remaining}턴 남음`);
+    if (meeting.mode === 'gemini_muse') parts.push('⚡ 실시간 핑퐁');
     parts.push(meeting.intervalLabel);
+    if (meeting.feedbackCount) parts.push(`📣 팀장 ${meeting.feedbackCount}`);
     const waiting = dueInSeconds(meeting);
     if (meeting.active && meeting.awaiting && waiting !== null) {
       parts.push(`다음 발언 ${clockLabel(waiting)} 후`);
@@ -856,6 +897,24 @@ function boot() {
       card.appendChild(list);
     }
 
+    // 📣 팀장(피클) 중간 피드백 — 턴을 차지하지 않는 별도 줄(최근 2건).
+    if (meeting.feedback.length) {
+      const box = el('div', 'decision-feedback');
+      box.appendChild(
+        el('span', 'feedback-label', `📣 팀장 피드백 ${meeting.feedbackCount}건`)
+      );
+      meeting.feedback.slice(-2).forEach((entry) => {
+        box.appendChild(
+          el(
+            'p',
+            'feedback-line',
+            entry.turn ? `${entry.turn}턴 무렵 · ${entry.text}` : entry.text
+          )
+        );
+      });
+      card.appendChild(box);
+    }
+
     const foot = el('div', 'decision-foot');
     const open = state.expanded.has(meeting.id);
     const toggle = el(
@@ -892,6 +951,24 @@ function boot() {
       wrap.appendChild(badge);
       if (message.pending) wrap.appendChild(el('span', 'status', '다음 답변을 기다려요'));
       return wrap;
+    }
+
+    if (message.kind === 'feedback') {
+      const who = agentForKey(message.who || 'pickle');
+      const row = el('div', `msg ${who} msg-feedback`);
+      row.appendChild(el('span', `avatar avatar-${who}`, '📣'));
+      const wrap = el('div', 'bubble-wrap');
+      wrap.appendChild(
+        el(
+          'span',
+          'name',
+          `팀장 피드백 · ${AGENTS[who].name}${message.turn ? ` · ${message.turn}턴 무렵` : ''}`
+        )
+      );
+      wrap.appendChild(el('div', `bubble bubble-${who} bubble-feedback`, message.text));
+      wrap.appendChild(el('span', 'time', formatTime(message.at)));
+      row.appendChild(wrap);
+      return row;
     }
 
     if (message.kind === 'me') {
@@ -979,7 +1056,7 @@ function boot() {
     if (!open) {
       const meeting = state.chatMode === 'meeting';
       const who = (AGENTS[state.chatTarget] || AGENTS.gemini).name;
-      const members = MEMBERS[state.meetingMembers] || MEMBERS.pickle_gemini;
+      const members = MEMBERS[state.meetingMembers] || MEMBERS[DEFAULT_MEMBERS];
       dom['composer-summary'].textContent = meeting
         ? `⚙️ 🤝 ${members.label} · ${turnsChoiceLabel(state.chatTurns)} · ${intervalLabel(
             state.chatInterval
@@ -1000,7 +1077,7 @@ function boot() {
 
   function updateChatPlaceholder() {
     if (state.chatMode === 'meeting') {
-      const members = MEMBERS[state.meetingMembers] || MEMBERS.pickle_gemini;
+      const members = MEMBERS[state.meetingMembers] || MEMBERS[DEFAULT_MEMBERS];
       dom['chat-input'].placeholder = `${members.who} ${turnsChoiceLabel(state.chatTurns)} · ${
         intervalLabel(state.chatInterval)
       } 자동 회의 주제를 입력하세요`;
@@ -1091,7 +1168,7 @@ function boot() {
       if (!button) return;
       state.meetingMembers = MEMBERS[button.dataset.members]
         ? button.dataset.members
-        : 'pickle_gemini';
+        : DEFAULT_MEMBERS;
       setActivePill(dom['members-pills'], button);
       try {
         sessionStorage.setItem(KEYS.members, state.meetingMembers);
